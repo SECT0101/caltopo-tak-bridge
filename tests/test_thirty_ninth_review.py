@@ -151,7 +151,7 @@ def _ca_der():
 
 
 def test_a_certificate_authority_in_binary_form_is_refused(tmp_path):
-    """Binary .cer and .der files were taken out on the user's choice (TAK Server gives out a truststore .p12
+    """Binary .cer and .der files aren't taken (TAK Server gives out a truststore .p12
     or a .pem): they get a plain message and nothing is saved."""
     for name in ("ca.cer", "ca.der", "ca.crt"):
         out = tmp_path / f"{name}.pem"
