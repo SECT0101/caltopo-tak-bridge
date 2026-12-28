@@ -1,0 +1,119 @@
+# CalTopo TAK Bridge settings
+#
+# Copy this file to config.yaml and fill it in, or let the setup page do it for you.
+# Changes made on the setup page are saved in config.local.yaml next to this file and laid over it.
+# Every change takes effect within a few seconds. When the CalTopo or TAK settings (or a TAK certificate)
+# change, the bridge reconnects by itself.
+
+site: My TAK Server
+
+caltopo:
+  # caltopo.com, sartopo.com, or a CalTopo Desktop computer on your network (for example http://192.168.1.20:8080)
+  url: https://caltopo.com
+  # Filled in when you connect your own CalTopo account on the setup page. For a Team: Team Admin page > Details.
+  # Needed for the list of your maps.
+  team_id: ""
+  # The service account's credential ID and secret are NOT kept in this file. Save them on the setup
+  # page, or with:  python -m caltopo_tak_bridge set-secret CALTOPO_CREDENTIAL_ID -c config.yaml
+  #           and:  python -m caltopo_tak_bridge set-secret CALTOPO_CREDENTIAL_SECRET -c config.yaml
+  # Docker can pass them as environment variables with these names instead.
+  # A Team account and service account are NOT required. With no credential, leave team_id empty and
+  # list maps by their ID below: any map shared so anyone with the link can view it can be read.
+  credential_id_env: CALTOPO_CREDENTIAL_ID
+  credential_secret_env: CALTOPO_CREDENTIAL_SECRET
+  update_seconds: 10          # how often each map is checked for changes (5 makes live tracks quicker)
+  full_refresh_minutes: 10    # read each whole map again this often, in case anything was missed
+  timeout_seconds: 20
+
+tak:
+  host: ""                     # your TAK Server's name or address only, like tak.example.org: no https:// and no port
+  port: 8089
+  ca_file: ""                 # set when the TAK screen loads the server's truststore; empty = the authorities this computer trusts (Let's Encrypt)
+  verify_hostname: true
+  strict_x509: true           # set false only if the TAK Server CA was made by older scripts and Python rejects it
+  # One connection per certificate. The TAK group a connection's items reach is set by its
+  # certificate on the TAK Server. Add a second one (for example "tracks") to send live tracks
+  # to their own group, so only people who want them see them.
+  channels:
+    main:
+      cert_file: certs/caltopo.pem
+      key_file: certs/caltopo.key
+      key_password_env: TAK_MAIN_KEY_PASSWORD   # saved like the CalTopo secret; leave as is if the key has no password
+  resend_seconds: 120         # send everything again this often so it doesn't go stale in TAK
+  stale_minutes: 10           # how long TAK keeps a map item if the bridge stops
+  track_stale_minutes: 5      # the same for live tracks
+  # Both are raised to at least twice the longest wait between sends (resend_seconds or update_seconds,
+  # whichever is longer, plus caltopo timeout_seconds), so items don't blink out of TAK between sends.
+  caltopo_icons: true         # CalTopo markers use CalTopo's own pictures (the CalTopo icon set, on the setup page's
+                              # Icons screen); every TAK device and CloudTAK needs it. false = nearest standard TAK icons
+  api_port: 8443              # TAK Server's web port, used only to push the icon set to TAK Server from the Icons screen
+
+# TAK users' positions to CalTopo, through CalTopo's tracker link (no Team account or sign-in needed).
+# Each map that should show a user needs a locator in CalTopo: Add > Locator > "Live Track - Fleet, Email, Other",
+# with the ID <connect_key>-<CALLSIGN> (callsign in capitals, spaces and symbols left out). The To CalTopo
+# screen on the setup page lists each user's ID.
+to_caltopo:
+  enabled: false
+  connect_key: ""             # letters and digits; the setup page makes one for you
+  users: all                  # all | chosen
+  callsigns: []               # with users: chosen, these callsigns
+  groups: []                  # and everyone in these TAK teams, for example ["Cyan"]
+  channels: []                # only take users from these TAK connections ([] = all)
+  every_seconds: 10           # send each user at most this often
+  min_move_meters: 5          # smaller moves wait for the next "still" report
+  still_seconds: 60           # send someone who isn't moving this often, so they stay live
+
+# Settings every map uses unless the map sets its own (any of these can go under a map below).
+defaults:
+  direction: both             # both | receive (CalTopo to TAK only) | send (TAK to CalTopo only)
+  channel: main               # which TAK connection the map's items go out on
+  tracks_channel: ""          # send live tracks on another connection; "" = same as channel
+  show:
+    markers: true
+    lines: true
+    areas: true
+    assignments: true
+    clues: true
+    live_tracks: false        # people and devices reporting live (CalTopo app, inReach, APRS, SMS locator)
+    finished_tracks: false    # recorded tracks that are no longer live
+  track_display: trail        # position | trail | full
+  trail_minutes: 15
+  live_minutes: 15            # a live track that hasn't reported for this long is taken off TAK
+  folders_only: []            # only items in these CalTopo folders, for example ["Ops", "Hazards"] (empty = all)
+  folders_skip: []            # never items in these folders
+  max_age_hours: 0            # skip items nobody has changed in this many hours (0 = off)
+  live_track_folder: live track   # lines in a folder whose name holds these words are treated as live tracks
+  live_track_names: []        # lines with these titles are treated as live tracks
+  live_track_team: Cyan       # live tracks show as a round dot in this TAK team color, like TAK users ("" = a ground unit symbol)
+  assignment_colors:          # assignment outline color by status
+    DRAFT: "#9E9E9E"
+    PREPARED: "#FFD600"
+    INPROGRESS: "#FF6D00"
+    COMPLETED: "#2E7D32"
+  label_prefix: ""            # put in front of every name in TAK, for example "SAR "
+  # TAK to CalTopo: markers, lines and areas TAK users draw. Needs your CalTopo account connected on the
+  # setup page's CalTopo screen, edit rights on the map, and direction both or send.
+  send_tak_items: false
+  tak_items_from: ""          # the TAK connection they come from ("" = the map's channel)
+  tak_items_folder: From TAK  # the CalTopo folder they go into ("" = none)
+
+# The maps to follow. The setup page's Maps screen saves its choices in config.local.yaml instead.
+maps: []
+#  - id: ABCD1                # the code after caltopo.com/m/
+#    title: Training search
+#    show:
+#      live_tracks: true
+#    track_display: position
+
+backoff:
+  steps_seconds: [5, 15, 60, 300]
+  max_consecutive_failures: 20
+
+status_file: status.json      # what the setup page's Status screen and Docker's health check read (always written)
+
+logging:
+  level: INFO                   # DEBUG, INFO, WARNING or ERROR
+  file: logs/bridge.log
+  max_mb: 10
+  backups: 5
+  cot_debug: false

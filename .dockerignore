@@ -1,0 +1,9 @@
+# Only what the image needs goes to Docker. Above all, never settings, certificates or saved passwords.
+*
+!caltopo_tak_bridge/
+!caltopo_tak_setup/
+!config.example.yaml
+!LICENSE
+!requirements.lock
+**/__pycache__
+**/*.pyc

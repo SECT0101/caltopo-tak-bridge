@@ -1,0 +1,288 @@
+diff --git a/app.py b/app.py
+index 6e6cae4..1e424d8 100644
+--- a/app.py
++++ b/app.py
+@@ -6963,6 +6963,21 @@ def _detect_modules_uncached():
+             'route': _mr_desc['route'], 'priority': _mr_desc['priority'], 'conflicts': [],
+             'requires_modules': list(_mr_desc.get('requires_modules') or [])}
+ 
++    # CalTopo Bridge — registry-resident (modules/caltopo.py). Two Docker containers (the bridge and its
++    # setup page); the setup page is served on caltopo.<fqdn> behind Authentik.
++    _ct_desc = mod_registry.MODULES.get('caltopo')
++    if _ct_desc:
++        try:
++            _ct_state = _ct_desc['detect'](mod_registry.get_ctx())
++        except Exception:
++            _ct_state = {}
++        modules['caltopo'] = {'name': _ct_desc['name'],
++            'installed': bool(_ct_state.get('installed')), 'running': bool(_ct_state.get('running')),
++            'description': _ct_desc['description'], 'icon': _ct_desc['icon'],
++            'icon_url': _ct_desc.get('icon_url'), 'icon_data': _ct_desc.get('icon_data'),
++            'route': _ct_desc['route'], 'priority': _ct_desc['priority'], 'conflicts': [],
++            'requires_modules': list(_ct_desc.get('requires_modules') or [])}
++
+     # Wazuh agent — registry-resident (modules/wazuh.py), ops #1421. Installed means the real
+     # package is installed (dpkg/rpm), never that a folder exists.
+     _wz_desc = mod_registry.MODULES.get('wazuh')
+@@ -7703,6 +7718,12 @@ def render_sidebar(modules, active_path, takwerx_logo_url=None):
+     mrm = modules.get('meshrelay', {})
+     if mrm.get('installed'):
+         parts.append(link('/meshrelay', '<img src="/static/logos/meshrelay-logo.png" alt="" class="nav-icon" style="height:24px;width:24px;object-fit:contain;display:block"><span>MeshRelay</span>', 'MeshRelay'))
++    ctm = modules.get('caltopo', {})
++    if ctm.get('installed'):
++        _ct_img = ctm.get('icon_data')
++        _ct_icon = (f'<img src="{html.escape(_ct_img)}" alt="" class="nav-icon" style="height:22px;width:22px;object-fit:contain;display:block">'
++                    if _ct_img else '<span class="nav-icon" style="font-size:22px;line-height:1;display:block">\U0001F5FA</span>')
++        parts.append(link('/caltopo', _ct_icon + '<span>CalTopo Bridge</span>', 'CalTopo Bridge'))
+     wzm = modules.get('wazuh', {})
+     if wzm.get('installed'):
+         parts.append(link('/wazuh', '<img src="/static/logos/wazuh-threat-intelligence.svg" alt="" class="nav-icon" style="height:22px;width:22px;object-fit:contain;display:block"><span>Wazuh agent</span>', 'Wazuh agent'))
+@@ -41647,7 +41668,9 @@ _CADDY_PROXY_AUTH_FILES = {'console': 'infratak-proxy-auth-console',
+                            # ops #2007 (infra-TAK #1019): ATLAS's device listener (:8449) has
+                            # its own value, never the sign-in one. "Came through forward_auth"
+                            # and "came through the device listener" are different claims.
+-                           'atlas_device': 'infratak-proxy-auth-atlas-device'}
++                           'atlas_device': 'infratak-proxy-auth-atlas-device',
++                           # CalTopo Bridge setup page (modules/caltopo.py): its own value.
++                           'caltopo': 'infratak-proxy-auth-caltopo'}
+ _PROXY_AUTH_VALUE_RE = re.compile(r'^[0-9a-f]{64}$')
+ # /run/caddy comes from its own drop-in, not from 10-takwerx-boot.conf: a console of an
+ # earlier release rewrites that file to its own text at every start, and after a rollback
+@@ -41771,6 +41794,32 @@ def _atlas_device_proxy_token():
+         return ''
+ 
+ 
++
++def _caltopo_proxy_token(settings):
++    """What generate_caddyfile() writes after `X-Caltopo-Proxy-Auth` on the CalTopo Bridge's site, or ''
++    when Caddy must not send the header (the page then asks for its own password).
++
++    The value is the module's `caltopo_proxy_secret` (modules/caltopo.py); the page holds only its SHA-256.
++    On the private layout the Caddyfile holds `{file.<path>}`, and the value file is written here, before
++    the Caddyfile that names it is loaded, as `_atlas_device_proxy_token` does. So a box moved to the
++    private layout after the module was deployed gets the file too."""
++    value = ((settings or {}).get('caltopo_proxy_secret') or '').strip()
++    if not _PROXY_AUTH_VALUE_RE.match(value):
++        return ''
++    try:
++        if not _caddy_private():
++            return value
++        if _caddy_read_proxy_auth_file('caltopo') != value:
++            _caddy_write_proxy_auth_file('caltopo', value)
++            if _caddy_read_proxy_auth_file('caltopo') != value:
++                raise RuntimeError('the value file does not hold the value after the write')
++        return _caddy_proxy_auth_token('caltopo', value)
++    except Exception as e:
++        print('Caddy: CalTopo Bridge sign-in header NOT sent, its value file could not be set up (%s)'
++              % str(e)[:160], flush=True)
++        return ''
++
++
+ def _caddy_run_dropin_ensure():
+     """Write the Caddy drop-in that gives it /run/caddy (for the admin socket) when it
+     differs. Returns (in_place, changed). Never raises. A broker older than this release
+@@ -44098,6 +44147,7 @@ SERVICE_DOMAIN_DEFAULTS = {
+     'remote_assist': 'remote',
+     'atlas': 'atlas',
+     'meshrelay': 'meshrelay',
++    'caltopo': 'caltopo',
+ }
+ 
+ def _get_service_domain(settings, service_key):
+@@ -50918,6 +50968,41 @@ def generate_caddyfile(settings=None):
+                 settings, (settings.get('meshrelay') or {}).get('tag', '')))
+         _emit_alias_redirect(_get_service_alias(settings, 'meshrelay'), mr_host)
+ 
++    ct_mod = modules.get('caltopo', {})
++    if ct_mod.get('installed'):
++        # CalTopo Bridge setup page (modules/caltopo.py). Authentik is its sign-in, as for ATLAS: forward_auth
++        # hands it X-Authentik-Username, and X-Caltopo-Proxy-Auth, added only AFTER forward_auth passed, is
++        # what proves Caddy set that name (the page checks the secret's SHA-256, kept in its .env). Both are
++        # stripped from the client first. The page serves HTTPS on loopback with a certificate it made for
++        # itself, so Caddy skips the check of that certificate (same server). `header_up Host` passes the page
++        # its own web address: Caddy 2.11 sends the upstream's address instead for an https:// upstream, and
++        # the page then refuses its own forms. Without Authentik the host answers 503: never published bare.
++        ct_host = sd.get('caltopo') or _get_service_domain(settings, 'caltopo')
++        ct_token = _caltopo_proxy_token(settings) if ak else ''
++        lines.append("# CalTopo Bridge setup page")
++        lines.append(f"{ct_host} {{")
++        if ak:
++            lines.append("    route {")
++            lines.append(f"        {_CADDY_STRIP_AUTHENTIK_HEADERS}")
++            lines.append("        request_header -X-Caltopo-Proxy-Auth")
++            _emit_outpost_callback_rescue(f"{_pub_url(ct_host, settings)}/")
++            lines.append(f"        reverse_proxy /outpost.goauthentik.io/* {ak_up}")
++            lines.extend(_caddy_forward_auth_lines(ak_up, "        ", 'X-Authentik-Username', app=_fa_app(ct_host)))
++            if ct_token:
++                lines.append(f"        request_header X-Caltopo-Proxy-Auth {ct_token}")
++            lines.append("        reverse_proxy https://127.0.0.1:8766 {")
++            lines.append("            header_up Host {hostport}")
++            lines.append("            transport http {")
++            lines.append("                tls_insecure_skip_verify")
++            lines.append("            }")
++            lines.append("        }")
++            lines.append("    }")
++        else:
++            lines.append('    respond "The CalTopo Bridge setup page needs Authentik in front of it." 503')
++        lines.append("}")
++        lines.append("")
++        _emit_alias_redirect(_get_service_alias(settings, 'caltopo'), ct_host)
++
+     nb_mod = modules.get('netbird', {})
+     if nb_mod.get('installed'):
+         nb_host = sd.get('netbird') or _get_service_domain(settings, 'netbird')
+@@ -54736,6 +54821,8 @@ def get_all_module_versions():
+         _set('simulator', lambda: mod_registry.simulator.get_version_info(mod_registry.get_ctx()))
+     if modules.get('meshrelay', {}).get('installed'):
+         _set('meshrelay', lambda: mod_registry.meshrelay.get_version_info(mod_registry.get_ctx()))
++    if modules.get('caltopo', {}).get('installed'):
++        _set('caltopo', lambda: mod_registry.caltopo.get_version_info(mod_registry.get_ctx()))
+     if modules.get('wazuh', {}).get('installed'):
+         _set('wazuh', lambda: mod_registry.wazuh.get_version_info(mod_registry.get_ctx()))
+     if modules.get('wazuh_server', {}).get('installed'):
+@@ -78182,6 +78269,83 @@ def _ensure_authentik_meshrelay_app(fqdn, ak_token, plog=None, flow_pk=None, inv
+         return False
+ 
+ 
++def _ensure_authentik_caltopo_app(fqdn, ak_token, plog=None, flow_pk=None, inv_flow_pk=None, settings=None):
++    """CalTopo Bridge proxy provider + application in Authentik, added to the embedded outpost. Same pattern
++    as MeshRelay; Caddy forward_auth protects the setup page host. Then the access policies, as Node-RED's
++    does, so the new application is for admins from the start."""
++    if not fqdn or not ak_token:
++        return False
++    def log(msg):
++        if plog:
++            plog(msg)
++    import urllib.request as _urlreq
++    _ak_headers = {'Authorization': f'Bearer {ak_token}', 'Content-Type': 'application/json'}
++    _ak_url = _get_authentik_api_url(settings) if settings else 'http://127.0.0.1:9090'
++    try:
++        if not flow_pk or not inv_flow_pk:
++            req = _urlreq.Request(f'{_ak_url}/api/v3/flows/instances/?designation=authorization&ordering=slug', headers=_ak_headers)
++            flows = json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['results']
++            flow_pk = next((f['pk'] for f in flows if 'implicit' in f.get('slug', '')), flows[0]['pk'] if flows else None)
++            req = _urlreq.Request(f'{_ak_url}/api/v3/flows/instances/?designation=invalidation', headers=_ak_headers)
++            inv_flows = json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['results']
++            inv_flow_pk = next((f['pk'] for f in inv_flows if 'provider' not in f.get('slug', '')), inv_flows[0]['pk'] if inv_flows else None)
++        if not flow_pk or not inv_flow_pk:
++            log("  ⚠ No authorization/invalidation flow — skipping the CalTopo Bridge proxy provider")
++            return False
++        host = f'https://{_pub_hostport(_get_service_domain(settings, "caltopo") if settings else f"caltopo.{fqdn}")}'
++        cookie = f'.{fqdn.split(":")[0]}'
++        provider_pk = None
++        try:
++            req = _urlreq.Request(f'{_ak_url}/api/v3/providers/proxy/',
++                data=json.dumps({'name': 'CalTopo Bridge Provider', 'authorization_flow': flow_pk,
++                    'invalidation_flow': inv_flow_pk, 'external_host': host, 'mode': 'forward_single',
++                    'access_token_validity': _PROXY_SESSION_VALIDITY, 'cookie_domain': cookie}).encode(),
++                headers=_ak_headers, method='POST')
++            provider_pk = json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['pk']
++            log("  ✓ Proxy provider created")
++        except Exception as e:
++            if getattr(e, 'code', None) != 400:
++                raise
++            req = _urlreq.Request(f'{_ak_url}/api/v3/providers/proxy/?search=CalTopo%20Bridge%20Provider', headers=_ak_headers)
++            results = [p for p in json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['results']
++                       if p.get('name') == 'CalTopo Bridge Provider']
++            if results:
++                provider_pk = results[0]['pk']
++                # Authentik 2026.8.5 refuses a partial update without `mode` (ops #708), as for MeshRelay.
++                req = _urlreq.Request(f'{_ak_url}/api/v3/providers/proxy/{provider_pk}/',
++                    data=json.dumps({'name': 'CalTopo Bridge Provider', 'authorization_flow': flow_pk,
++                        'invalidation_flow': inv_flow_pk, 'mode': 'forward_single',
++                        'access_token_validity': _proxy_session_validity_to_write(
++                            results[0].get('access_token_validity')),
++                        'external_host': host, 'cookie_domain': cookie}).encode(),
++                    headers=_ak_headers, method='PATCH')
++                _urlreq.urlopen(req, timeout=10)
++                log("  ✓ Proxy provider already exists (external_host updated)")
++        if not provider_pk:
++            log("  ⚠ Could not create or find the CalTopo Bridge proxy provider")
++            return False
++        try:
++            req = _urlreq.Request(f'{_ak_url}/api/v3/core/applications/',
++                data=json.dumps({'name': 'CalTopo Bridge', 'slug': 'caltopo-bridge',
++                    'provider': provider_pk, 'open_in_new_tab': True}).encode(),
++                headers=_ak_headers, method='POST')
++            _urlreq.urlopen(req, timeout=10)
++            log("  ✓ Application 'CalTopo Bridge' created")
++        except Exception as e:
++            if getattr(e, 'code', None) != 400:
++                raise
++            req = _urlreq.Request(f'{_ak_url}/api/v3/core/applications/caltopo-bridge/',
++                data=json.dumps({'provider': provider_pk}).encode(), headers=_ak_headers, method='PATCH')
++            _urlreq.urlopen(req, timeout=10)
++            log("  ✓ Application 'CalTopo Bridge' updated")
++        _outpost_add_providers_safe(_ak_url, _ak_headers, [provider_pk], plog=log)
++        _ensure_app_access_policies(_ak_url, _ak_headers, plog=log)
++        return True
++    except Exception as e:
++        log(f"  ⚠ Forward auth setup error: {str(e)[:100]}")
++        return False
++
++
+ def _ensure_authentik_fedhub_proxy_app(fqdn, ak_token, plog=None, flow_pk=None, inv_flow_pk=None, settings=None):
+     """Create Federation Hub proxy provider + application in Authentik, add to embedded outpost.
+     Same pattern as Node-RED / MediaMTX — Caddy forward_auth protects the route."""
+@@ -80936,7 +81100,7 @@ def _ensure_app_access_policies(ak_url, ak_headers, plog=None):
+         # allowlist above.
+         admin_only_slugs = ['infra-tak', 'infratak', 'console', 'node-red', 'netbird',
+                             'webodm', 'webodm-oidc', 'fedhub', 'federation-hub',
+-                            'tak-video-restreamer', REMOTE_ASSIST_OIDC_SLUG]
++                            'tak-video-restreamer', 'caltopo-bridge', REMOTE_ASSIST_OIDC_SLUG]
+ 
+         # superuser_full_list=true is MANDATORY here, not a nicety. Authentik's
+         # ApplicationViewSet.list() runs the POLICY ENGINE against the REQUESTING user and
+@@ -134164,6 +134328,15 @@ def run_full_uninstall():
+             plog(f"⚠ MeshRelay removal error (non-fatal): {e}")
+         plog("✓ MeshRelay removed")
+ 
++        # CalTopo Bridge (modules/caltopo.py): registry uninstall path.
++        plog("━━━ CalTopo Bridge ━━━")
++        try:
++            if mod_registry.MODULES.get('caltopo'):
++                mod_registry.uninstall_module('caltopo', log_fn=plog)
++        except Exception as e:
++            plog(f"⚠ CalTopo Bridge removal error (non-fatal): {e}")
++        plog("✓ CalTopo Bridge removed")
++
+         # 1b2. Wazuh server — ops #1421 phase 2a: containers, port guard and sysctl file removed. The alert
+         # history goes too, because the whole box is being wiped (typed words come from this very action).
+         if mod_registry.MODULES.get('wazuh_server') and modules.get('wazuh_server', {}).get('installed'):
+@@ -150679,6 +150852,7 @@ _MODULE_CTX = {
+     '_install_docker_engine': _install_docker_engine,
+     '_get_authentik_env_value': _get_authentik_env_value,
+     '_ensure_authentik_tvr_app': _ensure_authentik_tvr_app,
++    '_ensure_authentik_caltopo_app': _ensure_authentik_caltopo_app,
+     # meshrelay seams (ops #973): the `ptt` account (broker op), its Authentik proxy app, and
+     # the firewall "closed to the outside" call (ufw deny / firewalld remove)
+     '_ensure_meshrelay_account': _ensure_meshrelay_account,
+@@ -151069,6 +151243,28 @@ def meshrelay_page():
+                            mr_notice=mr.NOTICE, mr_source=mr.NOTICE_SOURCE,
+                            deploying=_job.get('running', False), version=VERSION)
+ 
++@app.route('/caltopo')
++@login_required
++def caltopo_page():
++    """CalTopo Bridge page (modules/caltopo.py)."""
++    from flask import abort, make_response
++    if not mod_registry.MODULES.get('caltopo'):
++        abort(404)
++    settings = load_settings()
++    modules = detect_modules()
++    state = modules.get('caltopo', {})
++    host = _get_service_domain(settings, 'caltopo')
++    _job = mod_registry.job_state('caltopo')
++    vinfo = mod_registry.caltopo.get_version_info(mod_registry.get_ctx()) if state.get('installed') else {}
++    r = make_response(render_template('caltopo.html', settings=settings, modules=modules, caltopo=state,
++                                      caltopo_url=(f'https://{_pub_hostport(host)}' if host else ''),
++                                      caltopo_vinfo=vinfo,
++                                      caltopo_page_pass=settings.get('caltopo_page_password', ''),
++                                      fqdn=settings.get('fqdn', ''),
++                                      deploying=_job.get('running', False), version=VERSION))
++    r.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
++    return r
++
+ @app.route('/wazuh')
+ @login_required
+ def wazuh_page():

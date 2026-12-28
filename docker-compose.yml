@@ -1,0 +1,77 @@
+# The CalTopo TAK Bridge in Docker: the bridge, and its setup page. Both run from one image and share
+# one volume, which holds the settings, certificates, saved passwords and logs.
+#
+#   docker compose up -d --build
+#   docker compose run --rm setup caltopo_tak_setup set-password -c /config/config.yaml
+#
+# The setup page is then at https://localhost:8766 on this computer only. To reach it from elsewhere
+# (an SSH tunnel, or a reverse proxy such as infra-TAK's Caddy), see "Setting it up in Docker" in the README.
+
+name: caltopo-tak-bridge
+
+x-locked-down: &locked-down
+  image: caltopo-tak-bridge:local
+  restart: unless-stopped
+  # Nothing in the container can be changed except the data volume, and the program gets no extra rights.
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  volumes:
+    - caltopo-data:/config
+  # Docker keeps what the containers print. Without a limit it grows until the disk is full.
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  bridge:
+    <<: *locked-down
+    build: .
+    mem_limit: 1g
+    command: ["caltopo_tak_bridge", "run", "-c", "/config/config.yaml"]
+    # The CalTopo credential is best saved on the setup page (it is then kept in the volume, readable by the
+    # bridge only). It can be passed here instead, but anyone who can run "docker inspect" can read it, and
+    # the setup page doesn't see it: it shows the credential as not saved, Forget doesn't remove it, and Test and
+    # the list of maps there run without it, unless the same two are also set under setup: below.
+    # environment:
+    #   CALTOPO_CREDENTIAL_ID: ...
+    #   CALTOPO_CREDENTIAL_SECRET: ...
+
+  setup:
+    <<: *locked-down
+    pull_policy: never
+    depends_on: [bridge]
+    mem_limit: 512m
+    # This computer only. Docker opens a port such as "8766:8766" to the whole network and the internet,
+    # past the firewall (ufw), so keep 127.0.0.1 unless you mean that.
+    ports:
+      - "127.0.0.1:8766:8766"
+    command: ["caltopo_tak_setup", "serve", "-c", "/config/config.yaml", "--port", "8766"]
+    # Set these in a file called .env beside this one (it is kept out of git), not here:
+    #   SETUP_TRUSTED_PROXIES=172.16.0.0/12
+    #     Behind a reverse proxy (Caddy on infra-TAK), believe its X-Forwarded-For header, so wrong
+    #     passwords are counted per visitor rather than for everyone at once. Docker's networks are in this block.
+    #     Anything on this server that reaches the page through those networks can then claim any address, so
+    #     only set it when a proxy really is in front. Passwords are still checked one at a time with a pause.
+    #   SETUP_PASSWORD_HASH='scrypt$...'
+    #     The page password, as made by "caltopo_tak_setup hash-password" (keep the single quotes).
+    #     Wins over set-password. Installers such as infra-TAK's module use it.
+    #   SETUP_PROXY_AUTH_SHA256=...
+    #     Set by infra-TAK's module: the SHA-256 of a secret Caddy adds after Authentik's sign-in. With it, signing
+    #     in to Authentik is enough, and the page asks for no password of its own. Needs SETUP_TRUSTED_PROXIES.
+    environment:
+      SETUP_TRUSTED_PROXIES: ${SETUP_TRUSTED_PROXIES:-}
+      SETUP_PASSWORD_HASH: ${SETUP_PASSWORD_HASH:-}
+      SETUP_PROXY_AUTH_SHA256: ${SETUP_PROXY_AUTH_SHA256:-}
+    healthcheck:
+      # Straight to the page, past any web proxy Docker may hand the container.
+      test: ["CMD", "python", "-c", "import ssl, urllib.request as u; u.build_opener(u.ProxyHandler({}), u.HTTPSHandler(context=ssl._create_unverified_context())).open('https://127.0.0.1:8766/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  caltopo-data:

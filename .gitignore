@@ -1,0 +1,32 @@
+certs/
+config.yaml
+*.local.yaml
+secrets.json
+secrets.env
+status.json
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+# What the bridge and setup page keep (never commit these: they hold keys, passwords and map data)
+data/
+setup-page.json
+setup-page-*.pem
+from-tak.json
+bridge.stopped
+bridge.restart
+bridge.lock
+*.p12
+*.pfx
+*.key
+*.pem
+*.tmp
+.env
+.env.*
+!.env.example
+# The infra-TAK module notes which commit its containers were built from
+.built-commit
+# What installer/build.sh makes
+dist/

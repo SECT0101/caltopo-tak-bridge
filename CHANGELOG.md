@@ -1,0 +1,15 @@
+# Changelog
+
+CalTopo TAK Bridge versions. Newest first.
+
+## 1.0.0
+First release.
+
+- Follows one or more CalTopo (or SARTopo) maps and keeps TAK showing what is on them: markers, lines, areas, assignments, clues and live tracks, in ATAK, WinTAK and CloudTAK
+- Markers show with CalTopo's own pictures, from the CalTopo icon set that comes with the bridge. The Icons screen downloads it, pushes it to TAK Server, or sends it straight to a TAK user
+- Sends TAK users' positions to CalTopo as live tracks, with no CalTopo account needed
+- Sends markers, lines and areas drawn in TAK to a CalTopo map, and their edits and deletes
+- A direction (both ways, CalTopo to TAK only, or TAK to CalTopo only) and filters for each map
+- A setup page for every setting, with Status and Log screens and Start, Stop and Restart buttons
+- Three versions: a Windows or Linux computer, Docker for any TAK Server, and an infra-TAK Marketplace module that signs in through Authentik and updates from this repository's releases
+- Never retries fast: when CalTopo or TAK Server can't be reached, it waits longer between each try
