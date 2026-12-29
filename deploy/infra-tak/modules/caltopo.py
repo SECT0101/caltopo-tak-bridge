@@ -31,8 +31,8 @@ import time
 KEY = 'caltopo'
 NAME = 'CalTopo Bridge'
 REPO = 'https://github.com/SECT0101/caltopo-tak-bridge.git'
-TAG = 'v1.0.2'
-SHA = '07101c3030e1b7ab4ed4b21a900ee34f8b5377ba'  # the commit TAG points to
+TAG = 'v1.0.3'
+SHA = ''  # the commit TAG points to (set by the next commit)
 CHANNEL = 'release'           # the only update channel for now: GitHub's newest published release (not a pre-release)
 GH_REPO = 'SECT0101/caltopo-tak-bridge'      # where Update and Check look for the newest release
 RELEASE_TAG_RE = re.compile(r'^v(\d+\.\d+\.\d+)$')
@@ -382,7 +382,8 @@ def _publish(ctx, settings):
     ak_token = env and (env(settings, 'AUTHENTIK_TOKEN') or env(settings, 'AUTHENTIK_BOOTSTRAP_TOKEN'))
     if ensure and fqdn and ak_token:
         _plog('Setting up the sign-in in Authentik')
-        ensure(fqdn, ak_token, plog=_plog, settings=settings)
+        if not ensure(fqdn, ak_token, plog=_plog, settings=settings):
+            raise RuntimeError("the sign-in couldn't be set up in Authentik (the lines above say why)")
     else:
         _plog('Authentik is not set up here, so the Authentik sign-in was skipped')
 
@@ -476,7 +477,7 @@ def get_version_info(ctx, fresh=False):
     with _release_lock:
         checked, why = _release['ts'], _release['why']
     return {
-        # The console's cards put their own "v" in front of a version, so it is given as "1.0.2".
+        # The console's cards put their own "v" in front of a version, so it is given as "1.0.3".
         'version': version or code_commit[:7] or None,
         'commit': code_commit[:7],
         'channel': CHANNEL,

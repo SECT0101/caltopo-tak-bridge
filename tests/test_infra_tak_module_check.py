@@ -4,6 +4,8 @@ import importlib.util
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -14,13 +16,13 @@ def _module():
     return mod
 
 
-def _ctx(calls, env):
+def _ctx(calls, env, made=True):
     return {
         "generate_caddyfile": lambda s: calls.append("caddy"),
         "_caddy_reload": lambda plog=None: calls.append("reload") or True,
         "_get_authentik_env_value": lambda s, key: env.get(key),
         "_ensure_authentik_caltopo_app": lambda fqdn, ak_token, plog=None, settings=None:
-            calls.append(("authentik", fqdn, ak_token, settings is not None)),
+            calls.append(("authentik", fqdn, ak_token, settings is not None)) or made,
     }
 
 
@@ -35,6 +37,12 @@ def test_the_authentik_sign_in_gets_the_domain_and_an_access_key():
     calls.clear()
     mod._publish(_ctx(calls, {"AUTHENTIK_BOOTSTRAP_TOKEN": "t2"}), {"fqdn": "example.org"})
     assert calls[-1] == ("authentik", "example.org", "t2", True)
+
+
+def test_deploy_stops_when_the_sign_in_could_not_be_set_up():
+    """Before: Deploy said "Done" even when the page could not be limited to Authentik's admins."""
+    with pytest.raises(RuntimeError, match="couldn't be set up in Authentik"):
+        _module()._publish(_ctx([], {"AUTHENTIK_TOKEN": "t1"}, made=False), {"fqdn": "example.org"})
 
 
 def test_no_authentik_key_or_domain_skips_the_sign_in_setup():

@@ -2,6 +2,11 @@
 
 CalTopo TAK Bridge versions. Newest first.
 
+## 1.0.3
+The bridge works as before. Only the infra-TAK version changes: run its new installer once, because the Update button doesn't bring this fix.
+
+- Security, infra-TAK: if infra-TAK couldn't limit the CalTopo Bridge to Authentik admins while it was being deployed, Deploy still finished, and any Authentik user could have opened the page until the console next started. Deploy now stops instead
+
 ## 1.0.2
 The bridge works as before. Only the infra-TAK version changes: run its new installer once.
 

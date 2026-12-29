@@ -26,7 +26,7 @@ import time
 
 NAME, KEY, LOGO = 'CalTopo Bridge', 'caltopo', 'caltopo-bridge-logo.png'
 REPO_LINE = "REPO = 'https://github.com/SECT0101/caltopo-tak-bridge.git'"          # in our own modules/caltopo.py
-VERSION = '2'                     # of this file: a new one gets a fresh try on the same infra-TAK
+VERSION = '3'                     # of this file: a new one gets a fresh try on the same infra-TAK
 BEGIN, END = f'# >>> {NAME} (Marketplace module)', f'# <<< {NAME}'
 
 # (the function the line is in, or None for the file's own level; the line the block goes in front of; the block)
@@ -195,17 +195,24 @@ def _ensure_authentik_caltopo_app(fqdn, ak_token, plog=None, flow_pk=None, inv_f
                 data=json.dumps({'name': 'CalTopo Bridge', 'slug': 'caltopo-bridge',
                     'provider': provider_pk, 'open_in_new_tab': True}).encode(),
                 headers=_ak_headers, method='POST')
-            _urlreq.urlopen(req, timeout=10)
+            app_pk = json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['pk']
             log("  ✓ Application 'CalTopo Bridge' created")
         except Exception as e:
             if getattr(e, 'code', None) != 400:
                 raise
             req = _urlreq.Request(f'{_ak_url}/api/v3/core/applications/caltopo-bridge/',
                 data=json.dumps({'provider': provider_pk}).encode(), headers=_ak_headers, method='PATCH')
-            _urlreq.urlopen(req, timeout=10)
+            app_pk = json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['pk']
             log("  ✓ Application 'CalTopo Bridge' updated")
-        _outpost_add_providers_safe(_ak_url, _ak_headers, [provider_pk], plog=log)
+        # An application with no policy is open to every Authentik user, TAK users included. So the admins-only
+        # policy goes on first, and the site is only given to the outpost once it is seen to be there.
         _ensure_app_access_policies(_ak_url, _ak_headers, plog=log)
+        req = _urlreq.Request(f'{_ak_url}/api/v3/policies/bindings/?target={app_pk}&page_size=100', headers=_ak_headers)
+        if not any(b.get('enabled') and (b.get('policy_obj') or {}).get('name') == 'Allow authentik Admins'
+                   for b in json.loads(_urlreq.urlopen(req, timeout=10).read().decode())['results']):
+            log("  ✗ The CalTopo Bridge could not be restricted to authentik Admins, so its sign-in was not turned on")
+            return False
+        _outpost_add_providers_safe(_ak_url, _ak_headers, [provider_pk], plog=log)
         return True
     except Exception as e:
         log(f"  ⚠ Forward auth setup error: {str(e)[:100]}")

@@ -5,7 +5,7 @@ import os
 import sys
 from logging.handlers import RotatingFileHandler
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
 
 
 class LogFile(RotatingFileHandler):
