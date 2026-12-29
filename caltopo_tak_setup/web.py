@@ -23,6 +23,7 @@ from pathlib import Path
 
 import yaml
 from aiohttp import web
+from aiohttp.http_exceptions import HttpProcessingError
 
 from caltopo_tak_bridge import __version__, files
 from caltopo_tak_bridge.caltopo import CalTopoClient, CalTopoError
@@ -356,6 +357,29 @@ def _same_origin(request: web.Request) -> bool:
     return origin.split("://", 1)[-1] == request.host
 
 
+async def _read_form(request: web.Request):
+    """The form that was sent. One that is broken or cut off is the sender's doing and needs no sign-in to send, so
+    it gets a plain answer and nothing in the log: an error for each would push the sign-ins out of it."""
+    try:
+        return await request.post()
+    except web.HTTPException:
+        raise
+    except Exception as e:
+        if isinstance(e, OSError) and not isinstance(e, ConnectionError):
+            raise               # this computer's own trouble, such as a full disk
+        raise web.HTTPBadRequest(text="That form arrived broken. Go back, reload the page and try again.") from None
+
+
+class BrokenRequests(logging.Filter):
+    """Keeps requests that aren't proper HTTP out of the log (aiohttp writes an error with a traceback for each)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (record.exc_info and isinstance(record.exc_info[1], (HttpProcessingError, web.RequestPayloadError)))
+
+
+BROKEN_REQUESTS = BrokenRequests()
+
+
 @web.middleware
 async def security(request: web.Request, handler):
     try:
@@ -424,7 +448,7 @@ async def _guarded(request: web.Request, handler):
         raise back("/login")
     request["session"], request["token"] = s, token
     if request.method == "POST":
-        form = await request.post()
+        form = await _read_form(request)
         if not hmac.compare_digest(str(form.get("csrf") or ""), s["csrf"]):
             raise web.HTTPForbidden(text="This form is out of date. Go back, reload the page and try again.")
         request["form"] = form
@@ -451,7 +475,7 @@ async def _signed_in_at_proxy(request: web.Request, handler, user: str, settings
     request["session"], request["token"], request["proxy_user"] = s, token, user
     try:
         if request.method == "POST":
-            form = await request.post()
+            form = await _read_form(request)
             if not hmac.compare_digest(str(form.get("csrf") or ""), s["csrf"]):
                 raise web.HTTPForbidden(text="This form is out of date. Go back, reload the page and try again.")
             request["form"] = form
@@ -487,7 +511,7 @@ async def first(request: web.Request) -> web.Response:
                       "<p>Then reload this page.</p></div>", nav=False)
     err = ""
     if request.method == "POST":
-        f = await request.post()
+        f = await _read_form(request)
         problem = auth.password_problem(_field(f, "pw"), _field(f, "again"))
         if not problem:
             page.save_settings(password_hash=auth.hash_password(_field(f, "pw")))
@@ -534,7 +558,7 @@ async def login(request: web.Request) -> web.Response:
     who = auth.client_key(addr)
     err = ""
     if request.method == "POST":
-        f = await request.post()
+        f = await _read_form(request)
         # Checked only once the form has arrived, with no waiting between this check and counting a wrong
         # password. Otherwise many tries sent at once all pass the check before the first one is counted.
         wait = sessions.locked(who)
@@ -1637,6 +1661,7 @@ def make_app(page: Page) -> web.Application:
     app = web.Application(middlewares=[security], client_max_size=20 * 1024 * 1024)
     app[PAGE] = page
     app[SESSIONS] = auth.Sessions()
+    logging.getLogger("aiohttp.server").addFilter(BROKEN_REQUESTS)      # adding it again changes nothing
     r = app.router
     r.add_get("/", home)
     r.add_get("/health", health)

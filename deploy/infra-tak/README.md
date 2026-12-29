@@ -20,8 +20,8 @@ Each is in this repository now:
 
 | infra-TAK asks for | Where |
 | --- | --- |
-| A Docker Compose stack in its own repository, with tagged releases | `docker-compose.yml`, released as `v1.0.0` |
-| `GET /health` answering 200, and a version | the setup page's `/health`, which gives `{"status": "ok", "version": "1.0.0"}` |
+| A Docker Compose stack in its own repository, with tagged releases | `docker-compose.yml`, released as `v1.0.1` |
+| `GET /health` answering 200, and a version | the setup page's `/health`, which gives `{"status": "ok", "version": "1.0.1"}` |
 | Ports that Caddy fronts bound to 127.0.0.1 | `"127.0.0.1:8766:8766"` |
 | Data in named volumes | `caltopo-tak-bridge_caltopo-data` |
 | Images for amd64 and arm64 | built on the server from `python:3.12-slim-trixie`, with Debian's newest security fixes; every pinned package has amd64 and arm64 wheels, checked against their hashes |
@@ -66,7 +66,7 @@ The module was checked against infra-TAK 10.5.1-alpha (commit `cfdd99d`): how `r
 
 ## Sending it to infra-TAK
 
-Done: this repository is public, so infra-TAK servers can fetch it, and the release is tagged `v1.0.0`, with its commit in `SHA` in `modules/caltopo.py`.
+Done: this repository is public, so infra-TAK servers can fetch it, and the release is tagged `v1.0.1`, with its commit in `SHA` in `modules/caltopo.py`.
 
 Each of the rest needs the repository owner's go-ahead:
 

@@ -2,6 +2,9 @@
 
 CalTopo TAK Bridge versions. Newest first.
 
+## 1.0.1
+- Security: anyone who could reach the setup page could send it broken requests, without signing in, and each one wrote an error to the page's log. Enough of them pushed the record of sign-ins and wrong passwords out of it. Broken requests now get a plain answer and leave nothing in the log
+
 ## 1.0.0
 First release.
 

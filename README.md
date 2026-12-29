@@ -6,7 +6,7 @@
 
 **Keeps TAK showing what is on your CalTopo (or SARTopo) maps, and puts TAK users and what they draw on those maps.** Markers, lines, areas, assignments, clues and live tracks appear in ATAK, WinTAK and CloudTAK with CalTopo's own pictures, and change or disappear when they change or are deleted in CalTopo. It runs on a Windows or Linux computer, in Docker beside any TAK Server, or as an [infra-TAK](https://github.com/takwerx/infra-TAK) Marketplace app that signs people in through Authentik. It replaces the Node-RED caltopo-streamer flow.
 
-> Current version: 1.0.0
+> Current version: 1.0.1
 
 <p align="center"><img src="docs/screenshots/status.png" width="900" alt="The setup page's Status screen"></p>
 
@@ -52,16 +52,16 @@ The bridge comes in three versions, for three kinds of place to run it. Each is 
 
 | Version | Download | Setup page sign-in |
 | --- | --- | --- |
-| [A Windows or Linux computer](#1-a-windows-or-linux-computer) | `CalTopo-TAK-Bridge-1.0.0.zip` | Its own password |
-| [Docker, for any TAK Server](#2-docker-for-any-tak-server) | `CalTopo-TAK-Bridge-1.0.0-docker.zip`, or `git clone` | Its own password |
-| [infra-TAK](#3-infra-tak) | `CalTopo-TAK-Bridge-1.0.0-infra-TAK.zip` | Your Authentik admin account |
+| [A Windows or Linux computer](#1-a-windows-or-linux-computer) | `CalTopo-TAK-Bridge-1.0.1.zip` | Its own password |
+| [Docker, for any TAK Server](#2-docker-for-any-tak-server) | `CalTopo-TAK-Bridge-1.0.1-docker.zip`, or `git clone` | Its own password |
+| [infra-TAK](#3-infra-tak) | `CalTopo-TAK-Bridge-1.0.1-infra-TAK.zip` | Your Authentik admin account |
 
 ### 1. A Windows or Linux computer
 
 #### Windows
 
 1. **Python.** On python.org's [Python Releases for Windows](https://www.python.org/downloads/windows/) page, choose **Windows installer (64-bit)** under the version you want. Don't use the Python install manager that the page offers first: it puts Python in your own user folders. In the installer, choose **Customize installation**, then on **Advanced Options** tick **Install Python 3.x for all users**. That puts it in Program Files, where only Administrators can change it.
-2. **The bridge.** Unzip `CalTopo-TAK-Bridge-1.0.0.zip` and move the `CaltopoTakBridge` folder inside it to `C:\Program Files` (Windows asks for administrator permission). Don't put it in Downloads, on the Desktop or at the top of `C:\`, where every user can change a new folder until `-Setup` locks it. Windows runs the bridge from it at startup, so anything that could rename or replace the folder could put its own program in the bridge's place. `-Setup` and `-Install` refuse to run from a folder that isn't safe, and say why.
+2. **The bridge.** Unzip `CalTopo-TAK-Bridge-1.0.1.zip` and move the `CaltopoTakBridge` folder inside it to `C:\Program Files` (Windows asks for administrator permission). Don't put it in Downloads, on the Desktop or at the top of `C:\`, where every user can change a new folder until `-Setup` locks it. Windows runs the bridge from it at startup, so anything that could rename or replace the folder could put its own program in the bridge's place. `-Setup` and `-Install` refuse to run from a folder that isn't safe, and say why.
 3. Open PowerShell with **Run as administrator**, go to `C:\Program Files\CaltopoTakBridge\deploy\windows`, and run these two commands, once each:
 
    ```powershell
@@ -81,10 +81,10 @@ To try it without installing, `-Run` runs the bridge and the setup page together
 
 #### Linux
 
-Unzip `CalTopo-TAK-Bridge-1.0.0.zip` and run its install script with sudo:
+Unzip `CalTopo-TAK-Bridge-1.0.1.zip` and run its install script with sudo:
 
 ```bash
-unzip CalTopo-TAK-Bridge-1.0.0.zip
+unzip CalTopo-TAK-Bridge-1.0.1.zip
 sudo sh CaltopoTakBridge/deploy/linux/caltopo-bridge.sh install
 ```
 
@@ -112,7 +112,7 @@ docker compose up -d --build
 docker compose run --rm setup caltopo_tak_setup set-password -c /config/config.yaml
 ```
 
-Instead of `git clone`, you can unzip `CalTopo-TAK-Bridge-1.0.0-docker.zip` and go into its `caltopo-tak-bridge` folder. `docker compose up` starts two containers: `bridge`, and `setup` for the setup page. They start again by themselves when the server restarts. The last command asks you to choose the setup page's password.
+Instead of `git clone`, you can unzip `CalTopo-TAK-Bridge-1.0.1-docker.zip` and go into its `caltopo-tak-bridge` folder. `docker compose up` starts two containers: `bridge`, and `setup` for the setup page. They start again by themselves when the server restarts. The last command asks you to choose the setup page's password.
 
 **Opening the setup page.** For safety the page only listens on the server itself, at `https://localhost:8766`. From your own computer, open an SSH tunnel to the server and leave it open while you use the page:
 
@@ -166,11 +166,11 @@ Don't publish the page by changing its port line to `"8766:8766"`. Docker opens 
 The infra-TAK version is a Marketplace app in infra-TAK's console, like Node-RED or TAK Portal. The console deploys it, shows its status and logs, starts, stops and updates it, and publishes its setup page at `https://caltopo.<your domain>` behind Authentik. You sign in to the page with your Authentik admin account, and it has no password of its own to remember.
 
 1. Point a DNS name, `caltopo.<your domain>`, at the server, as for infra-TAK's other apps.
-2. Copy `CalTopo-TAK-Bridge-1.0.0-infra-TAK.zip` to the infra-TAK server, then unzip it and run the installer:
+2. Copy `CalTopo-TAK-Bridge-1.0.1-infra-TAK.zip` to the infra-TAK server, then unzip it and run the installer:
 
    ```bash
-   unzip -o CalTopo-TAK-Bridge-1.0.0-infra-TAK.zip
-   sudo bash install-caltopo-bridge-infratak-1.0.0.sh
+   unzip -o CalTopo-TAK-Bridge-1.0.1-infra-TAK.zip
+   sudo bash install-caltopo-bridge-infratak-1.0.1.sh
    ```
 
    It checks the server first, shows what it will do, and asks once. It adds the CalTopo Bridge to infra-TAK's console (three files, and about 190 lines in its `app.py`) and restarts the console. TAK Server and everything else keep running. It changes nothing if anything doesn't match what it expects.
@@ -181,7 +181,7 @@ The CalTopo Bridge page in the console has **Start**, **Restart** and **Stop**, 
 
 - The installer is made for infra-TAK 10.5.1-alpha, and stops, with nothing changed, on another version. An infra-TAK update takes the `app.py` lines out again, so run the installer again after one.
 - If the Docker version already runs on the server, the installer stops it, and the infra-TAK version carries on with its settings, maps and certificates. If you made a Caddy entry for `caltopo.<your domain>` by hand, the installer asks you to take it out first. An Authentik application made by hand for that address is deleted, as part of the plan it asks you to accept.
-- To take it out of infra-TAK: press **Remove** on its page, then run `sudo bash install-caltopo-bridge-infratak-1.0.0.sh --uninstall`.
+- To take it out of infra-TAK: press **Remove** on its page, then run `sudo bash install-caltopo-bridge-infratak-1.0.1.sh --uninstall`.
 
 More about how it fits into infra-TAK is in [deploy/infra-tak/README.md](deploy/infra-tak/README.md).
 
