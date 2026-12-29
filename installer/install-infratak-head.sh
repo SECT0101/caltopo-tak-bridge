@@ -4,7 +4,8 @@
 #   sudo bash install-caltopo-bridge-infratak-@VERSION@.sh              checks first, shows what it will do, asks once
 #   sudo bash install-caltopo-bridge-infratak-@VERSION@.sh --uninstall  takes it out of infra-TAK's console again
 #
-# Made for infra-TAK @WANT_VERSION@. It stops, with nothing changed, if anything here doesn't match.
+# Tried on infra-TAK @TRIED@. On any other version it first checks that the module still
+# fits, and stops with nothing changed if it doesn't.
 # After it, press Deploy on the CalTopo Bridge page in infra-TAK's Marketplace.
 set -euo pipefail
 umask 022
@@ -12,9 +13,8 @@ umask 022
 VERSION='@VERSION@'
 TAG='@TAG@'
 SHA='@SHA@'
-WANT_VERSION='@WANT_VERSION@'
-ORIG_SUM='@ORIG_SUM@'
-PATCHED_SUM='@PATCHED_SUM@'
+LIB='/usr/local/lib/caltopo-infratak'
+DROPIN='/etc/systemd/system/takwerx-console.service.d/50-caltopo-module.conf'
 REPO_URL='https://github.com/SECT0101/caltopo-tak-bridge.git'
 AK='http://127.0.0.1:9090'
 SLUG='caltopo-bridge'          # the Authentik application infra-TAK makes for the module at Deploy
@@ -49,13 +49,37 @@ trap 'rm -rf "$WORK"' EXIT
 sed -n '/^__PAYLOAD_BELOW__$/,$p' "$0" | tail -n +2 | base64 -d | tar -xz -C "$WORK" \
   || die "this file is incomplete. Download it again."
 
+# in, out, old or built-in (see infratak_hooks.py), or patched: the lines as releases 1.0.0 and 1.0.1 put them in
 app_state() {
-  local sum; sum=$(sha256sum "$APP" | cut -d' ' -f1)
-  if [ "$sum" = "$PATCHED_SUM" ]; then echo patched
-  elif [ "$sum" = "$ORIG_SUM" ]; then echo original
-  elif grep -q '_ensure_authentik_caltopo_app' "$APP"; then echo patched-other
-  elif patch --dry-run --no-backup-if-mismatch -s -p1 -d "$DIR" < "$WORK/infratak-caltopo.patch" >/dev/null 2>&1; then echo other-fits
-  else echo other; fi
+  local st; st=$(python3 "$WORK/infratak_hooks.py" state "$APP")
+  if [ "$st" = built-in ] && patch --dry-run --no-backup-if-mismatch -s -R -p1 -d "$DIR" < "$WORK/infratak-caltopo.patch" >/dev/null 2>&1; then
+    st=patched
+  fi
+  echo "$st"
+}
+# without_lines <file>: a copy of app.py with none of the CalTopo Bridge lines in it
+without_lines() {
+  mkdir -p "$WORK/try"; cp "$APP" "$WORK/try/app.py"
+  if [ "$(app_state)" = patched ]; then
+    patch --no-backup-if-mismatch -s -R -p1 -d "$WORK/try" < "$WORK/infratak-caltopo.patch" >/dev/null 2>&1 || return 1
+  fi
+  python3 "$WORK/infratak_hooks.py" remove "$WORK/try/app.py" "$1" || return 1
+  python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$1"
+}
+# keep_in: puts the module's files and infratak_hooks.py in $LIB, and has them checked before each start of the
+# console, so the module comes back by itself after an infra-TAK update.
+keep_in() {
+  install -d -m 755 "$LIB" "$(dirname "$DROPIN")"
+  local f
+  for f in infratak_hooks.py caltopo.py caltopo.html caltopo-bridge-logo.png; do install -m 644 "$WORK/$f" "$LIB/$f"; done
+  printf '%s\n' "# CalTopo Bridge: puts its lines back in infra-TAK after an infra-TAK update" '[Service]' \
+    "ExecStartPre=-/usr/bin/python3 -I $LIB/infratak_hooks.py start app.py" > "$DROPIN"
+  rm -f "$DIR/.config/caltopo-module.json"          # what it noted about earlier starts
+  systemctl daemon-reload
+}
+keep_out() {
+  rm -f "$DROPIN" "$DIR/.config/caltopo-module.json"; rm -rf "$LIB"; systemctl daemon-reload || true
+  rmdir "$(dirname "$DROPIN")" 2>/dev/null || true
 }
 
 restart_console() {
@@ -83,16 +107,15 @@ restart_console() {
 if [ "$MODE" = --uninstall ]; then
   wd=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$BRIDGE" 2>/dev/null || true)
   [ "$wd" = "$INSTALL_DIR" ] && die "the CalTopo Bridge is still deployed. In infra-TAK, open CalTopo Bridge and press Remove first, then run this again."
-  ustate=$(app_state)
-  case "$ustate" in
-    patched|patched-other)
-      patch --dry-run --no-backup-if-mismatch -s -R -p1 -d "$DIR" < "$WORK/infratak-caltopo.patch" >/dev/null \
-        || die "infra-TAK's app.py has changed since the CalTopo Bridge was added, so it wasn't put back. Nothing was changed."
-      cp -p "$APP" "$WORK/app.py.before-uninstall"
-      patch --no-backup-if-mismatch -s -R -p1 -d "$DIR" < "$WORK/infratak-caltopo.patch"
-      chown "$OWNER" "$APP"; chmod --reference="$WORK/app.py.before-uninstall" "$APP"
+  case "$(app_state)" in
+    in|old|patched)
+      without_lines "$WORK/clean.py" \
+        || die "the CalTopo Bridge lines couldn't be taken out of $APP. Nothing was changed."
+      mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"; cp -p "$APP" "$BACKUPS/app.py.before-uninstall"
+      keep_out
+      cat "$WORK/clean.py" > "$APP"
       ok "Took the CalTopo Bridge lines out of $APP" ;;
-    *) ok "$APP has no CalTopo Bridge lines" ;;
+    *) keep_out; ok "$APP has no CalTopo Bridge lines" ;;
   esac
   for f in modules/caltopo.py templates/caltopo.html static/logos/caltopo-bridge-logo.png; do
     [ -f "$DIR/$f" ] && rm -f "$DIR/$f" && ok "Removed $DIR/$f"
@@ -111,29 +134,25 @@ fi
 
 # --- checks (nothing is changed here) --------------------------------------------------------------------
 say "CalTopo TAK Bridge $VERSION for infra-TAK. Checking this server..."
-grep -q "^VERSION = \"$WANT_VERSION\"" "$APP" \
-  || die "this file is made for infra-TAK $WANT_VERSION, and $APP says $(grep -m1 '^VERSION' "$APP"). Look for a newer CalTopo TAK Bridge release. Nothing was changed."
+ITK=$(sed -nE 's/^VERSION = "([^"]+)".*/\1/p' "$APP" | head -1); ITK=${ITK:-(unknown version)}
 STATE=$(app_state)
-case "$STATE" in
-  original)      ok "infra-TAK $WANT_VERSION in $DIR, running as $CUSER" ;;
-  patched)       ok "infra-TAK $WANT_VERSION in $DIR already has the CalTopo Bridge lines" ;;
-  other-fits)    ok "infra-TAK $WANT_VERSION in $DIR (a slightly different copy, but the CalTopo Bridge lines fit)" ;;
-  patched-other)
-    patch --dry-run --no-backup-if-mismatch -s -R -p1 -d "$DIR" < "$WORK/infratak-caltopo.patch" >/dev/null 2>&1 \
-      || die "$APP has CalTopo Bridge lines from an earlier build, which this file can't update. Put back infra-TAK's own app.py (the earlier CalTopo test script kept a copy in /root/caltopo-module-test-backup), then run this file again. Nothing was changed."
-    ok "infra-TAK $WANT_VERSION in $DIR already has the CalTopo Bridge lines"
-    STATE=patched ;;
-  *)             die "$APP isn't the copy this file was made for, and the CalTopo Bridge lines don't fit it. Nothing was changed." ;;
-esac
+[ "$STATE" != built-in ] || die "infra-TAK $ITK has the CalTopo Bridge in its Marketplace itself, so this file isn't needed. Nothing was changed."
 # The app.py this run will leave, made on a copy now, so nothing is changed if it doesn't come out right.
-NEW_APP="$WORK/try/app.py"
-mkdir -p "$WORK/try"; cp -p "$APP" "$NEW_APP"
-if [ "$STATE" != patched ]; then
-  patch --no-backup-if-mismatch -s -p1 -d "$WORK/try" < "$WORK/infratak-caltopo.patch" >/dev/null 2>&1 \
-    || die "the CalTopo Bridge lines don't fit $APP. Nothing was changed."
+NEW_APP="$WORK/new-app.py"
+if [ "$STATE" = patched ]; then
+  without_lines "$WORK/clean.py" \
+    || die "$APP has CalTopo Bridge lines from an earlier build, which this file can't update. Nothing was changed."
+  mkdir -p "$WORK/tree"; ln -s "$DIR/modules" "$WORK/tree/modules"; cp "$WORK/clean.py" "$WORK/tree/app.py"
+  python3 "$WORK/infratak_hooks.py" apply "$WORK/tree/app.py" "$NEW_APP" \
+    || die "the CalTopo Bridge lines don't fit infra-TAK $ITK (the line above says why). Nothing was changed."
+else
+  python3 "$WORK/infratak_hooks.py" apply "$APP" "$NEW_APP" \
+    || die "the CalTopo Bridge lines don't fit infra-TAK $ITK (the line above says why). Look for a newer CalTopo TAK Bridge release. Nothing was changed."
 fi
-python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$NEW_APP" \
-  || die "the changed app.py wouldn't read as Python. Nothing was changed."
+case "$STATE" in
+  out) ok "infra-TAK $ITK in $DIR, running as $CUSER" ;;
+  *)   ok "infra-TAK $ITK in $DIR already has the CalTopo Bridge lines" ;;
+esac
 
 # The setup page's web address, worked out as infra-TAK does (caltopo_domain, else caltopo.<domain>). Caddy can
 # only get its certificate once that name points to this server, so say so now (a warning, nothing stops).
@@ -307,11 +326,13 @@ if [ -n "$OLD_MOD" ]; then
 elif [ ! -e "$DIR/modules/caltopo.py" ]; then
   say "  $n. Add the CalTopo Bridge module's 3 files to $DIR (the module, its page and its logo)"; n=$((n+1))
 fi
-if [ "$STATE" != patched ]; then
-  say "  $n. Add about 190 lines to $APP, so infra-TAK shows the CalTopo Bridge in its Marketplace and"
-  say "     sidebar, publishes its setup page and signs people in to it. An infra-TAK update takes these lines"
-  say "     out again: run this file again after one."; n=$((n+1))
+if [ "$STATE" != in ]; then
+  say "  $n. Add its lines to $APP, so infra-TAK shows the CalTopo Bridge in its Marketplace and"
+  say "     sidebar, publishes its setup page and signs people in to it"; n=$((n+1))
 fi
+say "  $n. Put a small script in $LIB that runs before each start of the"
+say "     console. An infra-TAK update takes the module's lines out, and the script puts them back if they still"
+say "     fit. If they don't, infra-TAK runs without the module until there is a newer CalTopo TAK Bridge release."; n=$((n+1))
 say "  $n. Restart the infra-TAK console (about a minute). TAK Server and everything else keep running."
 say ""
 read -r -p "Type yes to go ahead, anything else to stop: " answer
@@ -360,18 +381,23 @@ install -m 644 -o "${OWNER%%:*}" -g "${OWNER##*:}" "$WORK/caltopo.html" "$DIR/te
 install -d "$DIR/static/logos"
 install -m 644 -o "${OWNER%%:*}" -g "${OWNER##*:}" "$WORK/caltopo-bridge-logo.png" "$DIR/static/logos/caltopo-bridge-logo.png"
 ok "Put the module's files in $DIR (modules/caltopo.py, templates/caltopo.html, static/logos/caltopo-bridge-logo.png)"
-if [ "$STATE" != patched ]; then
+if [ "$STATE" != in ]; then
   cat "$NEW_APP" > "$APP"          # the same file, owner and mode: only what is in it changes
   ok "Added the CalTopo Bridge lines to app.py"
 fi
+[ ! -d "$LIB" ] || cp -a "$LIB" "$BACKUP/lib"
+keep_in
+ok "The module will come back by itself after an infra-TAK update"
 
 if ! restart_console; then
   say "  The console didn't answer within 5 minutes, so infra-TAK's code is being put back as it was."
+  keep_out
   cp -p "$BACKUP/app.py" "$APP"
   rm -f "$DIR/modules/caltopo.py" "$DIR/templates/caltopo.html" "$DIR/static/logos/caltopo-bridge-logo.png"
   [ -f "$BACKUP/caltopo.py" ] && cp -p "$BACKUP/caltopo.py" "$DIR/modules/caltopo.py"
   [ -f "$BACKUP/caltopo.html" ] && cp -p "$BACKUP/caltopo.html" "$DIR/templates/caltopo.html"
   [ -f "$BACKUP/caltopo-bridge-logo.png" ] && cp -p "$BACKUP/caltopo-bridge-logo.png" "$DIR/static/logos/caltopo-bridge-logo.png"
+  if [ -d "$BACKUP/lib" ]; then cp -a "$BACKUP"/lib/. "$WORK/"; keep_in; fi
   if [ -n "$ASIDE" ] && [ -e "$ASIDE" ] && [ ! -e "$INSTALL_DIR" ]; then
     mv "$ASIDE" "$INSTALL_DIR" && ok "Moved the Docker version's folder back to $INSTALL_DIR"
   fi

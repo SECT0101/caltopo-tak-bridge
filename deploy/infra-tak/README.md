@@ -2,7 +2,9 @@
 
 These files let [infra-TAK](https://github.com/takwerx/infra-TAK)'s console deploy the CalTopo TAK Bridge from its Marketplace with one click, the way it deploys Node-RED or TAK Video Restreamer. They follow infra-TAK's guide for module authors (`docs/MODULE-DEVELOPMENT.md` in that project).
 
-**Status:** the module isn't part of infra-TAK yet. Until it is, the infra-TAK installer in each release (`CalTopo-TAK-Bridge-<version>-infra-TAK.zip`) adds it to the console of infra-TAK 10.5.1-alpha, as the [main README](../../README.md#3-infra-tak) describes. It was checked against the code of infra-TAK 10.5.1-alpha, and has been deployed, updated and used on infra-TAK 10.5.1-alpha servers.
+**Status:** the module isn't part of infra-TAK yet. Until it is, the infra-TAK installer in each release (`CalTopo-TAK-Bridge-<version>-infra-TAK.zip`) adds it to infra-TAK's console, as the [main README](../../README.md#3-infra-tak) describes. It was checked against the code of infra-TAK 10.5.1-alpha and 10.5.2-alpha, and has been deployed, updated and used on infra-TAK 10.5.1-alpha servers.
+
+**infra-TAK updates:** an update puts infra-TAK's own `app.py` back, which takes the module's lines out. So the installer also puts `infratak_hooks.py` and a copy of the module in `/usr/local/lib/caltopo-infratak`, and a systemd drop-in runs it before each start of the console. It puts the lines back if they still fit: each place they go has to be there once, and every helper they use has to be there and be called the same way. If they don't fit, or the console fails to start three times with them on a new infra-TAK version, it leaves infra-TAK as it came, without the module. The bridge's containers keep running. If infra-TAK gets this module itself one day, it does nothing.
 
 ## What the module does
 
@@ -20,8 +22,8 @@ Each is in this repository now:
 
 | infra-TAK asks for | Where |
 | --- | --- |
-| A Docker Compose stack in its own repository, with tagged releases | `docker-compose.yml`, released as `v1.0.1` |
-| `GET /health` answering 200, and a version | the setup page's `/health`, which gives `{"status": "ok", "version": "1.0.1"}` |
+| A Docker Compose stack in its own repository, with tagged releases | `docker-compose.yml`, released as `v1.0.2` |
+| `GET /health` answering 200, and a version | the setup page's `/health`, which gives `{"status": "ok", "version": "1.0.2"}` |
 | Ports that Caddy fronts bound to 127.0.0.1 | `"127.0.0.1:8766:8766"` |
 | Data in named volumes | `caltopo-tak-bridge_caltopo-data` |
 | Images for amd64 and arm64 | built on the server from `python:3.12-slim-trixie`, with Debian's newest security fixes; every pinned package has amd64 and arm64 wheels, checked against their hashes |
@@ -31,7 +33,7 @@ Each is in this repository now:
 
 ## What has to be added to infra-TAK's `app.py`
 
-The guide lists these places. Each copies what the Node-RED or TAK Video Restreamer module does there. [`installer/infratak-caltopo.patch`](../../installer/infratak-caltopo.patch) makes all of them for infra-TAK 10.5.1-alpha, and the infra-TAK installer applies it.
+The guide lists these places. Each copies what the Node-RED or TAK Video Restreamer module does there. [`installer/infratak_hooks.py`](../../installer/infratak_hooks.py) adds them all except the name in `admin_only_slugs`, which only changes a line in infra-TAK's log. (`installer/infratak-caltopo.patch` is how 1.0.0 and 1.0.1 did it. The installer needs it to take those lines out.)
 
 1. **`detect_modules()`:** a tile for `caltopo`, with the module's `icon_data` (its icon, shown beside the name, as for the Wazuh modules).
 2. **Page route** `/caltopo`, with `@login_required` and `Cache-Control: no-store`. It renders `caltopo.html` with `caltopo` (the detect result), `caltopo_vinfo` (`get_version_info`), `caltopo_url` (`https://` plus the service domain), `caltopo_page_pass` (settings key `caltopo_page_password`) and `fqdn`.
@@ -66,7 +68,7 @@ The module was checked against infra-TAK 10.5.1-alpha (commit `cfdd99d`): how `r
 
 ## Sending it to infra-TAK
 
-Done: this repository is public, so infra-TAK servers can fetch it, and the release is tagged `v1.0.1`, with its commit in `SHA` in `modules/caltopo.py`.
+Done: this repository is public, so infra-TAK servers can fetch it, and the release is tagged `v1.0.2`, with its commit in `SHA` in `modules/caltopo.py`.
 
 Each of the rest needs the repository owner's go-ahead:
 

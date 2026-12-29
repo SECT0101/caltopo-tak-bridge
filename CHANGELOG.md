@@ -2,6 +2,12 @@
 
 CalTopo TAK Bridge versions. Newest first.
 
+## 1.0.2
+The bridge works as before. Only the infra-TAK version changes: run its new installer once.
+
+- infra-TAK: an infra-TAK update no longer takes the CalTopo Bridge out of the Marketplace. A small script puts it back before infra-TAK's console starts. If the new infra-TAK is too different, infra-TAK runs without it instead of failing
+- infra-TAK: the installer works on any infra-TAK version it fits, not only 10.5.1-alpha. It checks first, and changes nothing if it doesn't fit
+
 ## 1.0.1
 - Security: anyone who could reach the setup page could send it broken requests, without signing in, and each one wrote an error to the page's log. Enough of them pushed the record of sign-ins and wrong passwords out of it. Broken requests now get a plain answer and leave nothing in the log
 

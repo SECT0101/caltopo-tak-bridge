@@ -1,4 +1,4 @@
-CalTopo TAK Bridge 1.0.1
+CalTopo TAK Bridge 1.0.2
 ========================
 
 Keeps TAK showing what is on your CalTopo (or SARTopo) maps, and puts TAK
@@ -9,9 +9,9 @@ pictures, and change or disappear when they change in CalTopo.
 The bridge comes in three versions. Each is the same bridge with the same
 setup page; they differ in how they are installed, updated and signed in to.
 
-  1. A Windows or Linux computer   CalTopo-TAK-Bridge-1.0.1.zip
-  2. Docker, for any TAK Server    CalTopo-TAK-Bridge-1.0.1-docker.zip
-  3. infra-TAK (Marketplace app)   CalTopo-TAK-Bridge-1.0.1-infra-TAK.zip
+  1. A Windows or Linux computer   CalTopo-TAK-Bridge-1.0.2.zip
+  2. Docker, for any TAK Server    CalTopo-TAK-Bridge-1.0.2-docker.zip
+  3. infra-TAK (Marketplace app)   CalTopo-TAK-Bridge-1.0.2-infra-TAK.zip
 
 NEEDS
   - A CalTopo map that anyone with the link can view (no CalTopo account is
@@ -26,11 +26,11 @@ NEEDS
     Ubuntu 22.04 and 24.04 and Debian 12), or Fedora, Rocky, Alma or RHEL
     (not tried yet).
   - Docker: a Linux server with Docker Engine and its Compose plugin.
-  - infra-TAK: infra-TAK 10.5.1-alpha with Authentik, and a DNS name
+  - infra-TAK: infra-TAK with Authentik, and a DNS name
     caltopo.<your domain> pointing at the server.
 
 
-1. A WINDOWS OR LINUX COMPUTER  (CalTopo-TAK-Bridge-1.0.1.zip)
+1. A WINDOWS OR LINUX COMPUTER  (CalTopo-TAK-Bridge-1.0.2.zip)
 ------------------------------------------------------------
 
 WINDOWS
@@ -51,7 +51,7 @@ Update: copy the new CaltopoTakBridge folder over this one, then run
 
 LINUX
 1. Unzip, and run the install script with sudo:
-     unzip CalTopo-TAK-Bridge-1.0.1.zip
+     unzip CalTopo-TAK-Bridge-1.0.2.zip
      sudo sh CaltopoTakBridge/deploy/linux/caltopo-bridge.sh install
    It installs Python if needed, asks you to choose the setup page's
    password, and asks whether other computers may open the page.
@@ -66,11 +66,11 @@ Status, restart and remove:
   (uninstall keeps the settings in /var/lib/caltopo-tak-bridge)
 
 
-2. DOCKER, FOR ANY TAK SERVER  (CalTopo-TAK-Bridge-1.0.1-docker.zip)
+2. DOCKER, FOR ANY TAK SERVER  (CalTopo-TAK-Bridge-1.0.2-docker.zip)
 -------------------------------------------------------------------
 
 1. Unzip on the server and go into the folder:
-     unzip CalTopo-TAK-Bridge-1.0.1-docker.zip
+     unzip CalTopo-TAK-Bridge-1.0.2-docker.zip
      cd caltopo-tak-bridge
 2. Build and start it, then choose the setup page's password:
      docker compose up -d --build
@@ -88,13 +88,13 @@ Stop: docker compose down (the settings stay in the volume
 caltopo-tak-bridge_caltopo-data).
 
 
-3. INFRA-TAK  (CalTopo-TAK-Bridge-1.0.1-infra-TAK.zip)
+3. INFRA-TAK  (CalTopo-TAK-Bridge-1.0.2-infra-TAK.zip)
 -----------------------------------------------------
 
 1. Point caltopo.<your domain> at the server.
 2. Copy the zip to the infra-TAK server, unzip it and run the installer:
-     unzip -o CalTopo-TAK-Bridge-1.0.1-infra-TAK.zip
-     sudo bash install-caltopo-bridge-infratak-1.0.1.sh
+     unzip -o CalTopo-TAK-Bridge-1.0.2-infra-TAK.zip
+     sudo bash install-caltopo-bridge-infratak-1.0.2.sh
    It checks the server first, shows what it will do, and asks once. It
    adds CalTopo Bridge to infra-TAK's console and restarts the console.
    TAK Server keeps running.
@@ -103,9 +103,11 @@ caltopo-tak-bridge_caltopo-data).
    account.
 
 Update: the Update button on the CalTopo Bridge page in infra-TAK.
-After an infra-TAK update, run the installer again.
+After an infra-TAK update it comes back by itself. If the new infra-TAK is
+too different, infra-TAK runs without it: run the installer from a newer
+release.
 Remove: press Remove on that page, then
-  sudo bash install-caltopo-bridge-infratak-1.0.1.sh --uninstall
+  sudo bash install-caltopo-bridge-infratak-1.0.2.sh --uninstall
 
 
 FIRST STEPS ON THE SETUP PAGE

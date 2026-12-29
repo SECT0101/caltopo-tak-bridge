@@ -5,14 +5,11 @@
 #   CalTopo-TAK-Bridge-<version>-docker.zip     Docker, for any TAK Server (the caltopo-tak-bridge folder)
 #   CalTopo-TAK-Bridge-<version>-infra-TAK.zip  infra-TAK: install-caltopo-bridge-infratak-<version>.sh
 #
-# Each zip has docs/README.TXT in it. The infra-TAK installer needs infra-TAK's own app.py at the commit it was
-# made for: it is downloaded from GitHub, or give its path in INFRATAK_APP.
+# Each zip has docs/README.TXT in it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-INFRATAK_VERSION='10.5.1-alpha'
-INFRATAK_COMMIT='cfdd99d2edf21c2ca1fc14d7b8504e48a65ce075'
-INFRATAK_SUM='3238fe4ea2ca452e3e01ee491c0eb58be180689df1544d85cb921dc2cd6b7716'
+TRIED='10.5.1-alpha and 10.5.2-alpha'      # the infra-TAK versions the installer was tried on
 
 VERSION=$(git show HEAD:caltopo_tak_bridge/__init__.py | sed -n 's/^__version__ = "\(.*\)"$/\1/p')
 [ -n "$VERSION" ] || { echo "no __version__ in caltopo_tak_bridge/__init__.py" >&2; exit 1; }
@@ -37,26 +34,15 @@ open(sys.argv[2], 'w', encoding='utf-8', newline='').write(text.replace('\n', '\
 PYEOF
 
 # --- the infra-TAK installer -------------------------------------------------------------------------------
-if [ -n "${INFRATAK_APP:-}" ]; then
-  cp "$INFRATAK_APP" "$WORK/app.py"
-else
-  curl -fsSL -o "$WORK/app.py" "https://raw.githubusercontent.com/takwerx/infra-TAK/$INFRATAK_COMMIT/app.py"
-fi
-[ "$(sha256sum "$WORK/app.py" | cut -d' ' -f1)" = "$INFRATAK_SUM" ] \
-  || { echo "infra-TAK's app.py isn't the one for $INFRATAK_VERSION ($INFRATAK_COMMIT)" >&2; exit 1; }
-mkdir -p "$WORK/patched" "$WORK/payload"
-cp "$WORK/app.py" "$WORK/patched/app.py"
-patch --no-backup-if-mismatch -s -p1 -d "$WORK/patched" < "$SRC/installer/infratak-caltopo.patch"
-python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$WORK/patched/app.py"
-PATCHED_SUM=$(sha256sum "$WORK/patched/app.py" | cut -d' ' -f1)
+mkdir -p "$WORK/payload"
 cp "$SRC/deploy/infra-tak/modules/caltopo.py" "$SRC/deploy/infra-tak/templates/caltopo.html" \
-   "$SRC/deploy/infra-tak/static/logos/caltopo-bridge-logo.png" "$SRC/installer/infratak-caltopo.patch" "$WORK/payload/"
+   "$SRC/deploy/infra-tak/static/logos/caltopo-bridge-logo.png" "$SRC/installer/infratak-caltopo.patch" \
+   "$SRC/installer/infratak_hooks.py" "$WORK/payload/"
 INSTALLER="install-caltopo-bridge-infratak-$VERSION.sh"
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@TAG@/$TAG/" -e "s/@SHA@/$SHA/" -e "s/@WANT_VERSION@/$INFRATAK_VERSION/g" \
-    -e "s/@ORIG_SUM@/$INFRATAK_SUM/" -e "s/@PATCHED_SUM@/$PATCHED_SUM/" \
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@TAG@/$TAG/" -e "s/@SHA@/$SHA/" -e "s/@TRIED@/$TRIED/g" \
     "$SRC/installer/install-infratak-head.sh" > "$WORK/$INSTALLER"
 (cd "$WORK/payload" && tar -czf - --owner=0 --group=0 --mtime=@0 --sort=name \
-   caltopo.py caltopo.html caltopo-bridge-logo.png infratak-caltopo.patch | base64 -w 76) >> "$WORK/$INSTALLER"
+   caltopo.py caltopo.html caltopo-bridge-logo.png infratak-caltopo.patch infratak_hooks.py | base64 -w 76) >> "$WORK/$INSTALLER"
 bash -n "$WORK/$INSTALLER"
 ! grep -a -q '@[A-Z_]*@' <(sed '/^__PAYLOAD_BELOW__$/q' "$WORK/$INSTALLER")
 

@@ -6,7 +6,7 @@ FROM python:3.12-slim-trixie
 LABEL org.opencontainers.image.title="CalTopo TAK Bridge" \
       org.opencontainers.image.description="Keeps TAK showing what is on CalTopo maps, and sends TAK users and drawings to CalTopo" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
-      org.opencontainers.image.version="1.0.1"
+      org.opencontainers.image.version="1.0.2"
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
